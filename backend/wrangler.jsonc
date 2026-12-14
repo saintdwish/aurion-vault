@@ -1,0 +1,39 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "aurion-vault-api",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "main": "worker.js",
+  "compatibility_date": "2026-09-01",
+  "r2_buckets": [
+    {
+      "binding": "MY_BUCKET",
+      "bucket_name": "aurion-vault"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "AUTH_KV",
+      "id": "10655253018349a49f05db5177449266"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "AUTH_LIMITER",
+        "class_name": "AuthLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AuthLimiter"
+      ]
+    }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://aurion-vault.aurion.workers.dev"
+  }
+}
