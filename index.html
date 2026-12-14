@@ -73,6 +73,7 @@ const $=id=>document.getElementById(id);
 const API='/api';
 const svg={folder:'<svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>',file:'<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v6h5M10 14h6M10 17h6"/></svg>',image:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',pdf:'<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v6h5M9 15h8M9 18h6"/></svg>',archive:'<svg viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg>'};
 function fileIcon(name){let e=String(name).split('.').pop().toLowerCase();if(['png','jpg','jpeg','gif','webp','svg'].includes(e))return 'image';if(e==='pdf')return 'pdf';if(['zip','rar','7z','gz'].includes(e))return 'archive';return 'file'}
+const q=s=>esc(JSON.stringify(s));
 let currentPath='',currentView='all',listMode=false,items=[],folders=[],files=[],trashItems=[];
 const fmt=n=>n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:n<1073741824?`${(n/1048576).toFixed(1)} MB`:`${(n/1073741824).toFixed(2)} GB`;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -82,9 +83,9 @@ function showAuth(setup){let el=$('authGate');if(!el){el=document.createElement(
 async function authSubmit(e){e.preventDefault();const setup=$('authGate').dataset.setup==='1',pin=$('pin').value;if(!/^\d{6,12}$/.test(pin)){$('authError').textContent='PIN harus terdiri dari 6–12 angka.';return}try{if(setup){if(pin!==$('pinConfirm').value)throw new Error('Konfirmasi PIN tidak cocok.');await api('/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({setupKey:$('setupKey').value,pin})})}else await api('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin})});$('authGate').style.display='none';await loadVault()}catch(err){$('authError').textContent=err.message}}
 async function boot(){try{const s=await api('/auth/session');if(s.authenticated){await loadVault()}else showAuth(s.setupRequired)}catch(e){showAuth(false);$('authError').textContent='Tidak dapat menghubungi server. Periksa deployment Pages dan Worker.'}}
 async function loadVault(){await Promise.all([loadListing(),loadStorage()]);$('authGate').style.display='none'}
-async function loadListing(){const data=currentView==='trash'?await api('/trash'):await api('/list?prefix='+encodeURIComponent(currentPath));folders=data.folders||[];files=data.files||[];trashItems=data.trash||[];render()}
+async function loadListing(){const data=currentView==='trash'?await api('/trash'):currentView==='all'?await api('/list?prefix='+encodeURIComponent(currentPath)):await api('/files?view='+currentView);folders=data.folders||[];files=data.files||[];trashItems=data.trash||[];render()}
 async function loadStorage(){try{const s=await api('/storage');const pct=Math.min(100,s.percent);$('storageText').innerHTML=`${fmt(s.used)} <span>of 10 GB</span>`;$('storageFill').style.width=pct+'%';$('storageUsed').textContent=pct.toFixed(1)+'% used';$('storageCard').classList.toggle('storage-low',pct>=85&&pct<95);$('storageCard').classList.toggle('storage-critical',pct>=95);$('storageAlert').hidden=pct<85;$('storageAlert').classList.toggle('critical',pct>=95);if(pct>=85){$('storageAlertTitle').textContent=pct>=95?'Storage hampir habis':'Storage hampir penuh';$('storageAlertText').textContent=`Ruang tersisa ${fmt(s.remaining)} dari 10 GB.`;$('storageAlertUsage').textContent=`${fmt(s.used)} / 10 GB`}}catch(e){toast(e.message)}}
-function crumbs(){let parts=currentPath.split('/').filter(Boolean),h='<button onclick="goRoot()" class="'+(!parts.length?'current':'')+'">My Vault</button>',acc='';parts.forEach(p=>{acc+=p+'/';h+=`<span class="crumb-sep">›</span><button class="${acc===currentPath?'current':''}" onclick="navigate(${JSON.stringify(acc)})">${esc(p)}</button>`});$('breadcrumbs').innerHTML=h}
+function crumbs(){let parts=currentPath.split('/').filter(Boolean),h='<button onclick="goRoot()" class="'+(!parts.length?'current':'')+'">My Vault</button>',acc='';parts.forEach(p=>{acc+=p+'/';h+=`<span class="crumb-sep">›</span><button class="${acc===currentPath?'current':''}" onclick="navigate(${q(acc)})">${esc(p)}</button>`});$('breadcrumbs').innerHTML=h}
 function render(){
   crumbs();
   const q=$('searchInput').value.trim().toLowerCase();
@@ -92,7 +93,7 @@ function render(){
   let ds=currentView==='all'?folders.map(key=>({key,type:'folder',name:key.slice(currentPath.length).replace(/\/$/,'')})):[];
   if(currentView==='all'&&q){ds=ds.filter(x=>x.name.toLowerCase().includes(q));fs=fs.filter(x=>x.name.toLowerCase().includes(q)||x.key.toLowerCase().includes(q))}
   if(currentView==='recent')fs.sort((a,b)=>new Date(b.uploaded)-new Date(a.uploaded));
-  if(currentView==='trash')fs=fs.filter(x=>x.name.toLowerCase().includes(q));
+  if(currentView!=='all')fs=fs.filter(x=>x.name.toLowerCase().includes(q));
   $('folderSection').style.display=currentView==='all'?'block':'none';
   $('toolbar').style.display=currentView==='trash'?'none':'flex';
   $('dropzone').style.display=currentView==='all'?'flex':'none';
@@ -106,20 +107,21 @@ function render(){
   updateStorageCounts();
 }
 function folderCard(f){
-  const k=JSON.stringify(f.key);
+  const k=q(f.key);
   return '<div class="folder-card"><div class="folder-open" onclick="navigate('+k+')"><div class="folder-icon">'+svg.folder+'</div><div class="item-copy"><div class="item-name">'+esc(f.name)+'</div><div class="item-meta">Folder</div></div></div><button class="more card-more" onclick="openMenu(event,'+k+',\'folder\')">•••</button></div>';
 }
 function fileCard(f){
-  const key=f.key||f.id, safe=esc(key);
+  const key=f.key||f.id, safe=q(key);
   const actions=f.trashed
-    ? '<button onclick="restoreItem(\''+safe+'\')">Restore</button><button onclick="deleteForever(\''+safe+'\')">Delete forever</button>'
-    : '<button onclick="previewFileByKey(\''+safe+'\')">Preview</button><button onclick="downloadByKey(\''+safe+'\')">Download</button>';
+    ? '<button onclick="restoreItem('+safe+')">Restore</button><button onclick="deleteForever('+safe+')">Delete forever</button>'
+    : '<button onclick="previewFileByKey('+safe+')">Preview</button><button onclick="downloadByKey('+safe+')">Download</button><button onclick="toggleFav('+safe+')">'+(f.fav?'★':'☆')+'</button>';
   const date=f.uploaded?new Date(f.uploaded).toLocaleDateString('id-ID'):'In Trash';
-  return '<div class="file-card"><div class="file-head"><div class="file-icon">'+svg[fileIcon(f.name)]+'</div><div class="item-copy"><div class="item-name" title="'+esc(f.name)+'">'+esc(f.name)+'</div><div class="item-meta">'+fmt(f.size||0)+' · '+date+'</div></div></div><button class="more card-more" onclick="openMenu(event,\''+safe+'\',\'file\','+(f.trashed?'true':'false')+')">•••</button><div class="file-actions">'+actions+'</div></div>';
+  return '<div class="file-card"><div class="file-head"><div class="file-icon">'+svg[fileIcon(f.name)]+'</div><div class="item-copy"><div class="item-name" title="'+esc(f.name)+'">'+esc(f.name)+'</div><div class="item-meta">'+fmt(f.size||0)+' · '+date+'</div></div></div><button class="more card-more" onclick="openMenu(event,'+safe+',\'file\','+(f.trashed?'true':'false')+')">•••</button><div class="file-actions">'+actions+'</div></div>';
 }
 function updateStorageCounts(){}
+async function toggleFav(key){try{await api('/favorite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})});await loadListing()}catch(e){toast(e.message)}}
 function closeMenus(){document.querySelectorAll('.context.show').forEach(x=>x.classList.remove('show'))}
-function openMenu(e,key,type,trashed=false){e.stopPropagation();closeMenus();let old=document.getElementById('dynamicMenu');if(old)old.remove();let menu=document.createElement('div');menu.id='dynamicMenu';menu.className='context show';menu.style.cssText=`display:block;position:fixed;right:24px;top:${Math.min(e.clientY+8,innerHeight-150)}px`;menu.innerHTML=trashed?`<button onclick="restoreItem('${esc(key)}')">Restore</button><button onclick="deleteForever('${esc(key)}')">Delete permanently</button>`:`<button onclick="renameItem('${esc(key)}','${type}')">Rename</button><button onclick="deleteItem('${esc(key)}','${type}')">Move to Trash</button>`;document.body.append(menu)}
+function openMenu(e,key,type,trashed=false){e.stopPropagation();closeMenus();let old=document.getElementById('dynamicMenu');if(old)old.remove();let menu=document.createElement('div');menu.id='dynamicMenu';menu.className='context show';menu.style.cssText=`display:block;position:fixed;right:24px;top:${Math.min(e.clientY+8,innerHeight-150)}px`;menu.innerHTML=trashed?`<button onclick="restoreItem(${q(key)})">Restore</button><button onclick="deleteForever(${q(key)})">Delete permanently</button>`:`<button onclick="renameItem(${q(key)},'${type}')">Rename</button><button onclick="deleteItem(${q(key)},'${type}')">Move to Trash</button>`;document.body.append(menu)}
 document.addEventListener('click',closeMenus);
 function navigate(path){currentPath=path;currentView='all';$('searchInput').value='';document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view==='all'));loadListing().catch(e=>toast(e.message))}
 function goRoot(){navigate('')}
