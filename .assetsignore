@@ -1,0 +1,10 @@
+.git
+.assetsignore
+.wrangler
+node_modules
+wrangler.jsonc
+proxy.js
+functions
+README.md
+fggwwre.html
+backend
